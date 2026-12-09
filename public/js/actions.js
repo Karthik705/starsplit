@@ -35,11 +35,23 @@ export async function deleteEntry(id) {
 
   const restore = e.kind === 'payment'
     ? () => mutate('/settle', 'POST', { from: e.paid_by, to: e.splits[0].member_id, amount: e.amount_cents / 100, date: e.spent_on }, 'Restored')
-    : () => mutate('/expenses', 'POST', {
-      description: e.description, amount: e.amount_cents / 100, paidBy: e.paid_by, category: e.category, date: e.spent_on,
-      splitType: 'exact', split: Object.fromEntries(e.splits.map((s) => [s.member_id, s.share_cents / 100])),
-    }, 'Restored');
+    : () => mutate('/expenses', 'POST', bodyOf(e), 'Restored');
   toast(e.kind === 'payment' ? 'Payment removed' : `Deleted “${e.description}”`, { action: { label: 'Undo', run: restore } });
+}
+
+/** The request body that re-creates an expense exactly, items and original currency included. */
+function bodyOf(e) {
+  const base = { description: e.description, paidBy: e.paid_by, category: e.category, date: e.spent_on };
+  const d = e.details || {};
+  if (d.items) {
+    return { ...base, currency: d.fx?.currency, splitType: 'items', extras: (d.extras_cents || 0) / 100,
+      items: d.items.map((it) => ({ name: it.name, price: it.price_cents / 100, members: it.member_ids })) };
+  }
+  if (d.fx) {
+    // the stored shares are in the group's currency; as weights they give back the same split
+    return { ...base, currency: d.fx.currency, amount: d.fx.amount_cents / 100, splitType: 'shares', split: Object.fromEntries(e.splits.map((s) => [s.member_id, s.share_cents])) };
+  }
+  return { ...base, amount: e.amount_cents / 100, splitType: 'exact', split: Object.fromEntries(e.splits.map((s) => [s.member_id, s.share_cents / 100])) };
 }
 
 export function settle(from, to, cents) {

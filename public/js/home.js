@@ -137,12 +137,17 @@ export async function createDemo(btn) {
     const all = [a, m, r, i, k].map((id) => [id]);
     await add('Beach villa (3 nights)', 12000, i, all, 'stay', day(5));
     await add('Airport cab', 1200, r, [[r], [k]], 'travel', day(5));
-    await add('Seafood dinner', 3600, a, [[a], [m], [r], [i]], 'food', day(4));
+    // the dinner is itemised (with tax) to show the bill-by-items split; everyone shared every dish
+    await api(`/groups/${code}/expenses`, 'POST', { description: 'Seafood dinner', paidBy: a, category: 'food', date: day(4), splitType: 'items', extras: 300,
+      items: [['Kingfish thali × 4', 1800], ['Prawn curry', 900], ['Calamari fry', 600]].map(([name, price]) => ({ name, price, members: [a, m, r, i] })) });
     await add('Scooter rentals', 1800, i, [[a], [r], [i]], 'travel', day(3));
     await add('Water sports', 4800, a, [[a], [m], [r], [i]], 'fun', day(3));
     await add('Groceries', 1200, i, [[i], [k]], 'groceries', day(2));
     await add('Club night (Kabir skipped)', 4800, a, [[a], [m], [r], [i]], 'fun', day(1));
     await add('Farewell brunch', 3600, i, [[m], [i], [k]], 'food', day(0));
+    await api(`/groups/${code}`, 'PATCH', { budget: 40000, start_on: day(5), end_on: day(-2) });
+    await api(`/groups/${code}/members/${i}`, 'PATCH', { upi: 'isha.demo@upi' });
+    await api(`/groups/${code}/members/${a}`, 'PATCH', { upi: 'aarav.demo@upi' });
     location.hash = '#/g/' + code;
     toast('Demo ready. Flip to Untangled, then press ▶ to replay the trip ✦');
   } catch (err) { toastError(err.message); btn.disabled = false; btn.textContent = label; }

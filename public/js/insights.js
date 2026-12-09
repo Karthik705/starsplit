@@ -1,13 +1,17 @@
 // "Insights" tab: hand-written SVG charts (donut, cumulative timeline, paid vs. used bars).
 import { state, enter, realExpenses } from './state.js';
 import { CATEGORIES, catColor, esc, sum, money, short, niceDate, avatar } from './util.js';
-import { showTip, hideTip } from './ui.js';
+import { showTip, hideTip, toastError } from './ui.js';
+import { mutate } from './actions.js';
+import { forecastBudget } from '/shared/smart.mjs';
+import { localToday } from './util.js';
 
 export function insightsHTML() {
   const exps = realExpenses();
-  if (!exps.length) return `<div class="card empty"><span class="big-emoji">📊</span>No expenses yet. Add a few and the charts will appear here.</div>`;
+  if (!exps.length) return `${budgetCard([])}<div class="card empty" style="margin-top:16px"><span class="big-emoji">📊</span>No expenses yet. Add a few and the charts will appear here.</div>`;
   return `
     <div class="insights${state.anim ? ' anim' : ''}">
+      ${budgetCard(exps)}
       <section class="card"${enter(0)}>
         <h2 style="margin-bottom:14px">Where the money went</h2>
         <div class="donut-wrap">${donut(exps)}</div>
@@ -25,6 +29,16 @@ export function insightsHTML() {
 
 let timelinePts = [];
 export function bindInsights() {
+  const bf = document.getElementById('budget-form');
+  if (bf) {
+    bf.onsubmit = async (e) => {
+      e.preventDefault();
+      const body = { budget: bf.budget.value || null, start_on: bf.start.value || null, end_on: bf.end.value || null };
+      if (body.start_on && body.end_on && body.end_on < body.start_on) return toastError('The trip has to end after it starts');
+      bf.querySelector('button').disabled = true;
+      if (!(await mutate('', 'PATCH', body, 'Budget saved ✦'))) bf.querySelector('button').disabled = false;
+    };
+  }
   const svg = document.getElementById('timeline')?.querySelector('svg');
   if (!svg) return;
   const cross = svg.querySelector('.cross'), mark = svg.querySelector('.mark');
@@ -113,5 +127,60 @@ function paidVsUsed(exps) {
         <div class="bar-line" data-tip="${esc(s.m.name)} paid ${money(s.paid)}"><div class="bar" style="--i:${i};--k:var(--s1);width:${(s.paid / max) * 100}%"></div><span>${money(s.paid)}</span></div>
         <div class="bar-line" data-tip="${esc(s.m.name)}'s share of costs: ${money(s.used)}"><div class="bar" style="--i:${i};--k:var(--s2);width:${(s.used / max) * 100}%"></div><span>${money(s.used)}</span></div>
       </div></div>`).join('')}
+    </div>`;
+}
+
+// ---------- budget & forecast ----------
+const STATUS = { 'on-track': ['On track', 'green'], tight: ['Could be tight', 'gold'], over: ['Heading over', 'red'] };
+const whole = (c) => Math.round(c / 100) * 100;
+const dayShort = (iso) => new Date(iso + 'T00:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+
+function budgetCard(exps) {
+  const { group } = state.g;
+  const budget = group.budget_cents || 0;
+  const form = `<form id="budget-form" class="budget-form">
+      <label><span>Budget</span><input name="budget" type="number" min="0" step="any" inputmode="decimal" placeholder="e.g. 40000" value="${budget ? budget / 100 : ''}"></label>
+      <label><span>Trip starts</span><input name="start" type="date" value="${group.start_on || ''}"></label>
+      <label><span>Trip ends</span><input name="end" type="date" value="${group.end_on || ''}"></label>
+      <button class="btn tinted sm">Save</button>
+    </form>`;
+  const f = exps.length ? forecastBudget(exps, { budget, start: group.start_on, end: group.end_on, today: localToday() }) : null;
+  return `<section class="card wide budget-card"${enter(0)}>
+      <div class="card-head"><h2>Budget forecast</h2>${f && budget ? `<span class="badge ${STATUS[f.status][1]}">${STATUS[f.status][0]}</span>` : ''}</div>
+      <p class="muted small">Set a budget and the trip dates. Starsplit projects where you’ll land from a burn rate that weighs recent days more, with an 80% range that widens with the days left.</p>
+      ${form}
+      ${f ? forecastChart(f, budget) : ''}
+    </section>`;
+}
+
+function forecastChart(f, budget) {
+  const W = 620, H = 210, L = 56, R = 14, T = 16, B = 28;
+  const today = f.days[f.days.length - 1].date;
+  const n = f.days.length + (f.end ? Math.round((Date.parse(f.end) - Date.parse(today)) / 864e5) : 0);
+  const top = Math.max(f.high, budget, f.spent) * 1.1 || 1;
+  const X = (i) => L + (n > 1 ? i / (n - 1) : 0.5) * (W - L - R);
+  const Y = (v) => T + (1 - v / top) * (H - T - B);
+  const pts = f.days.map((d, i) => [X(i), Y(d.cum)]);
+  const last = pts[pts.length - 1], endX = X(n - 1);
+  const line = pts.map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(' ');
+  const hasEnd = f.end && endX > last[0] + 1;
+  const ticks = [0, 0.5, 1].map((k) => Math.round(top * k / 1.1));
+  return `<svg viewBox="0 0 ${W} ${H}" class="fc-chart in" role="img" aria-label="Spending so far${hasEnd ? ' and the forecast to the end of the trip' : ''}">
+      <defs><linearGradient id="fcband2" x1="0" x2="1"><stop offset="0" stop-color="#8b7bff" stop-opacity="0.05"/><stop offset="1" stop-color="#8b7bff" stop-opacity="0.32"/></linearGradient></defs>
+      ${ticks.map((v) => `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" class="grid"/><text class="fc-axis" x="${L - 8}" y="${Y(v) + 4}" text-anchor="end">${short(v)}</text>`).join('')}
+      ${budget ? `<line class="fc-budget" x1="${L}" x2="${W - R}" y1="${Y(budget)}" y2="${Y(budget)}"/><text class="fc-blabel" x="${L + 6}" y="${Y(budget) - 7}">budget ${money(budget)}</text>` : ''}
+      ${hasEnd ? `<path class="fc-band" d="M${last[0]} ${last[1]} L${endX} ${Y(f.high)} L${endX} ${Y(f.low)} Z" fill="url(#fcband2)"/>
+      <line class="fc-proj" x1="${last[0]}" y1="${last[1]}" x2="${endX}" y2="${Y(f.projected)}"/><circle class="fc-end" cx="${endX}" cy="${Y(f.projected)}" r="4.5"/>` : ''}
+      <path class="fc-line" d="${line}" pathLength="1"/>
+      <circle class="fc-now" cx="${last[0]}" cy="${last[1]}" r="5"/>
+      <text class="fc-axis" x="${L}" y="${H - 6}">${dayShort(f.days[0].date)}</text>
+      <text class="fc-axis" x="${last[0]}" y="${H - 6}" text-anchor="${hasEnd ? 'middle' : 'end'}">today</text>
+      ${hasEnd ? `<text class="fc-axis" x="${W - R}" y="${H - 6}" text-anchor="end">${dayShort(f.end)}</text>` : ''}
+    </svg>
+    <div class="fc-stats">
+      <div><span>Spent</span><b>${money(f.spent)}</b></div>
+      <div><span>Burn rate</span><b>${money(whole(f.rate))}/day</b></div>
+      <div><span>Forecast</span><b>${hasEnd ? money(whole(f.projected)) : '—'}</b><em>${hasEnd ? `80%: ${short(f.low)}–${short(f.high)}` : 'add an end date'}</em></div>
+      <div><span>${budget ? 'Budget lasts' : 'Budget'}</span><b>${budget ? (f.runsOutOn ? dayShort(f.runsOutOn) : 'to the end') : 'not set'}</b>${budget ? `<em>${money(Math.max(0, budget - f.spent))} left</em>` : ''}</div>
     </div>`;
 }

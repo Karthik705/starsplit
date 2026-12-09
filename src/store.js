@@ -4,7 +4,7 @@ const { deriveDebts } = require('./balance');
 const { notFound } = require('./errors');
 
 const findGroup = (code) => db.get('SELECT * FROM groups WHERE code = ?', [String(code).toUpperCase()]);
-const listMembers = (groupId) => db.all('SELECT id, name, color FROM members WHERE group_id = ? ORDER BY id', [groupId]);
+const listMembers = (groupId) => db.all('SELECT id, name, color, upi FROM members WHERE group_id = ? ORDER BY id', [groupId]);
 
 /** Everything the client needs for one group: ledger plus derived balances and debts. */
 async function loadState(code) {
@@ -13,18 +13,21 @@ async function loadState(code) {
   const [members, expenseRows, splits] = await Promise.all([
     listMembers(group.id),
     db.all(
-      `SELECT id, description, amount_cents, paid_by, category, kind, created_at,
+      `SELECT id, description, amount_cents, paid_by, category, kind, created_at, details,
               COALESCE(spent_on, date(created_at)) AS spent_on
        FROM expenses WHERE group_id = ? ORDER BY spent_on DESC, id DESC`, [group.id]),
     db.all('SELECT s.expense_id, s.member_id, s.share_cents FROM splits s JOIN expenses e ON e.id = s.expense_id WHERE e.group_id = ?', [group.id]),
   ]);
-  const expenses = expenseRows.map((e) => ({ ...e, splits: [] }));
+  const expenses = expenseRows.map((e) => ({ ...e, details: e.details ? JSON.parse(e.details) : null, splits: [] }));
   const byId = new Map(expenses.map((e) => [e.id, e]));
   for (const s of splits) byId.get(s.expense_id)?.splits.push({ member_id: s.member_id, share_cents: s.share_cents });
 
   const { net, debts } = deriveDebts(members, expenses);
   return {
-    group: { id: group.id, code: group.code, name: group.name, currency: group.currency },
+    group: {
+      id: group.id, code: group.code, name: group.name, currency: group.currency,
+      budget_cents: group.budget_cents || 0, start_on: group.start_on || null, end_on: group.end_on || null,
+    },
     members,
     expenses,
     net,

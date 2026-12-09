@@ -13,6 +13,7 @@ app.use((req, res, next) => {
   res.set({ 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'strict-origin-when-cross-origin' });
   next();
 });
+app.use('/api/receipts', express.json({ limit: '6mb' })); // receipt photos; everything else stays small
 app.use(express.json({ limit: '20kb' }));
 // Front-end files are unbundled ES modules, so a browser must never mix old and new
 // versions after a deploy: always revalidate (cheap, thanks to ETags) instead of caching blindly.
@@ -20,6 +21,9 @@ const fresh = { setHeaders: (res) => res.set('Cache-Control', 'no-cache') };
 app.use(express.static(path.join(__dirname, '..', 'public'), fresh));
 // the ledger maths, shared with the browser so the time machine replays exactly what the server computes
 app.use('/shared', express.static(path.join(__dirname, 'shared'), fresh));
+// QR codes for UPI settle-up, drawn in the browser by a small MIT-licensed encoder
+const qrFile = path.join(path.dirname(require.resolve('qrcode-generator')), 'qrcode.mjs');
+app.get('/vendor/qrcode.mjs', (req, res) => res.type('text/javascript').set('Cache-Control', 'public, max-age=86400').sendFile(qrFile));
 app.get('/healthz', (req, res) => res.json({ ok: true }));
 
 const writeLimit = rateLimit({ windowMs: 5 * 60 * 1000, max: 300 });

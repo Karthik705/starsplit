@@ -1,0 +1,71 @@
+/* The glass skin: how surfaces, controls and type look in deep space.
+   Loaded after components.css and refines it (shapes stay, materials change). */
+
+/* ---------- glass cards ---------- */
+.card, .glass {
+  position: relative; isolation: isolate;
+  background: linear-gradient(180deg, rgba(26, 29, 60, 0.66), rgba(12, 14, 34, 0.6));
+  backdrop-filter: blur(18px) saturate(140%); -webkit-backdrop-filter: blur(18px) saturate(140%);
+  border-radius: 24px; box-shadow: var(--shadow);
+}
+/* a 1px rim that catches light along the top edge */
+.card::before, .glass::before {
+  content: ''; position: absolute; inset: 0; border-radius: inherit; padding: 1px; pointer-events: none; z-index: -1;
+  background: linear-gradient(160deg, var(--rim-hi), var(--rim) 30%, rgba(190, 200, 255, 0.05) 70%, rgba(139, 123, 255, 0.25));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
+}
+/* the pointer light (js/motion.js sets --mx / --my) */
+.card::after, .glass::after {
+  content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: -1; opacity: 0; transition: opacity 0.4s;
+  background: radial-gradient(420px circle at var(--mx, 50%) var(--my, 0%), rgba(139, 123, 255, 0.13), transparent 60%);
+}
+.card:hover::after, .glass:hover::after { opacity: 1; }
+.card h2 { font-size: 1.2rem; font-weight: 600; }
+.list, .card > .list { background: rgba(255, 255, 255, 0.035); box-shadow: inset 0 0 0 1px var(--sep); }
+
+/* ---------- buttons ---------- */
+.btn { background: var(--aurora); background-size: 160% 100%; color: #fff; box-shadow: 0 8px 30px -10px rgba(124, 140, 255, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.3); transition: transform 0.35s var(--ease), background-position 0.6s var(--ease), box-shadow 0.35s, opacity 0.2s; }
+.btn:hover { filter: none; background-position: 100% 0; box-shadow: 0 10px 44px -8px rgba(124, 140, 255, 1), inset 0 1px 0 rgba(255, 255, 255, 0.35); }
+.btn.tinted { background: rgba(124, 140, 255, 0.14); color: #c9cfff; box-shadow: inset 0 0 0 1px rgba(124, 140, 255, 0.35); }
+.btn.tinted:hover { background: rgba(124, 140, 255, 0.24); box-shadow: inset 0 0 0 1px rgba(124, 140, 255, 0.6), 0 0 30px -8px rgba(124, 140, 255, 0.8); }
+.btn.gray { background: var(--fill); color: var(--label); box-shadow: inset 0 0 0 1px var(--sep); }
+.btn.gray:hover { background: var(--fill-2); }
+.btn.danger { background: linear-gradient(100deg, #ff6b81, #ff4fa3); }
+.btn.ghost { background: transparent; color: var(--label); box-shadow: inset 0 0 0 1px var(--rim-hi); }
+.btn.ghost:hover { background: rgba(255, 255, 255, 0.06); }
+.magnetic { transition: transform 0.5s var(--ease), background-position 0.6s var(--ease), box-shadow 0.35s; }
+.plain, .linkish, a { color: #aab4ff; }
+.nav-btn { color: #aab4ff; }
+
+/* ---------- inputs ---------- */
+input, select, textarea { background: rgba(255, 255, 255, 0.05); box-shadow: inset 0 0 0 1px var(--sep); color: var(--label); }
+input:focus, select:focus, textarea:focus { box-shadow: inset 0 0 0 1px rgba(124, 140, 255, 0.7), 0 0 0 4px rgba(124, 140, 255, 0.18); }
+select option { background: var(--card-solid); }
+.row-item input, .row-item select { box-shadow: none !important; background: transparent; }
+input[type='date'] { color-scheme: dark; }
+
+/* ---------- controls ---------- */
+.seg { background: rgba(255, 255, 255, 0.05); box-shadow: inset 0 0 0 1px var(--sep); border-radius: 12px; padding: 3px; }
+.seg .thumb { top: 3px; bottom: 3px; border-radius: 9px; background: linear-gradient(180deg, rgba(139, 123, 255, 0.4), rgba(69, 214, 245, 0.22)); box-shadow: 0 0 0 1px rgba(160, 170, 255, 0.4), 0 4px 18px -4px rgba(124, 140, 255, 0.8); }
+.switch input:checked + i { background: linear-gradient(100deg, #6d4aff, #19c3e6); box-shadow: 0 0 16px -2px rgba(69, 214, 245, 0.7); }
+.chip { background: rgba(255, 255, 255, 0.05); box-shadow: inset 0 0 0 1px var(--sep); }
+.chip:hover { background: rgba(255, 255, 255, 0.09); }
+.avatar { box-shadow: 0 0 0 2px rgba(5, 6, 15, 0.9), 0 0 14px -2px var(--c); }
+.tile-ico { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tint, var(--label-3)) 30%, transparent); }
+
+/* ---------- sheets ---------- */
+dialog { background: linear-gradient(180deg, rgba(22, 25, 54, 0.92), rgba(10, 12, 30, 0.95)); backdrop-filter: blur(30px); -webkit-backdrop-filter: blur(30px); box-shadow: var(--shadow-lg), 0 0 80px -20px rgba(124, 140, 255, 0.5); }
+dialog::backdrop { background: rgba(2, 3, 10, 0.6); backdrop-filter: blur(8px); }
+
+/* ---------- type helpers ---------- */
+.aurora-text { background: var(--aurora); background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: aurora-pan 8s ease-in-out infinite alternate; }
+@keyframes aurora-pan { to { background-position: 100% 0; } }
+.kicker { display: inline-flex; align-items: center; gap: 8px; font-family: var(--mono-font); font-size: 0.72rem; letter-spacing: 0.18em; text-transform: uppercase; color: #aab4ff; }
+.kicker::before { content: ''; width: 18px; height: 1px; background: currentColor; opacity: 0.6; }
+.mono { font-family: var(--mono-font); }
+.badge { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 999px; font-size: 0.72rem; font-weight: 600; background: rgba(124, 140, 255, 0.14); color: #c9cfff; box-shadow: inset 0 0 0 1px rgba(124, 140, 255, 0.3); white-space: nowrap; }
+.badge.gold { background: rgba(255, 209, 102, 0.12); color: var(--gold); box-shadow: inset 0 0 0 1px rgba(255, 209, 102, 0.3); }
+.badge.green { background: rgba(62, 224, 143, 0.12); color: var(--green); box-shadow: inset 0 0 0 1px rgba(62, 224, 143, 0.3); }
+.badge.red { background: rgba(255, 107, 129, 0.12); color: var(--red); box-shadow: inset 0 0 0 1px rgba(255, 107, 129, 0.35); }
+
+.site-footer { color: var(--label-3); border-top: 1px solid var(--sep); padding-top: 22px; margin-top: 30px; }

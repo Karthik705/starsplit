@@ -146,7 +146,7 @@ router.post('/logout', h(async (req, res) => {
   res.json({ ok: true });
 }));
 
-router.get('/me', (req, res) => res.json({ user: req.user ? publicUser(req.user) : null, google: google.enabled }));
+router.get('/me', (req, res) => res.json({ user: req.user ? publicUser(req.user) : null, google: google.enabled, ai: require('./ai').enabled() }));
 
 // --- forgot / reset password ---------------------------------------------------
 

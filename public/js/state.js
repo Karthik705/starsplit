@@ -2,6 +2,7 @@
 export const state = {
   user: null, // the logged-in account, or null
   google: false, // whether 'Continue with Google' is configured on the server
+  ai: false, // whether Gemini (receipt scanning, sentence parsing) is configured on the server
   g: null, // current group state from the API
   mode: 'raw', // constellation view: 'raw' (tangled) | 'simplified' (untangled)
   tab: 'sky', // 'sky' | 'insights' | 'wrapped'

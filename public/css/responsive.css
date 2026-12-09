@@ -1,6 +1,6 @@
 /* ---------- responsive ---------- */
 @media (max-width: 860px) {
-  .home-grid, .layout, .insights { grid-template-columns: 1fr; }
+  .home-grid, .layout, .insights { grid-template-columns: minmax(0, 1fr); }
   .hero { grid-template-columns: 1fr; text-align: center; padding-top: 12px; }
   .hero p { margin-left: auto; margin-right: auto; }
   .hero-cta { justify-content: center; }

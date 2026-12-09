@@ -7,7 +7,7 @@ import { state, memberOf } from './state.js';
 import { esc, money, store, initial, reduceMotion, plural } from './util.js';
 
 const VIEW = { x0: 0, y0: 20, w: 420, h: 380, cx: 210, cy: 210, R: 140 };
-const NEBULA = ['#5e5ce6', '#ff9f0a', '#30d158', '#ff375f', '#64d2ff', '#bf5af2'];
+const NEBULA = ['#8b7bff', '#ffb547', '#3ee08f', '#ff7ac6', '#45d6f5', '#ffd166'];
 
 let frame = null; // a time-machine frame, or null for the live state
 let lastPos = null; // where stars were last drawn, for the glide animation

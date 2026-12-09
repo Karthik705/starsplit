@@ -1,12 +1,13 @@
 // Shared UI primitives: toast, tooltip, counters, segmented controls, sheets.
 import { reduceMotion, money, esc } from './util.js';
+import { pulse } from './cosmos.js';
 
 export const $app = document.getElementById('app');
 export const $modal = document.getElementById('modal');
 const $toast = document.getElementById('toast');
 const $tip = document.getElementById('tip');
 
-/** Wrap a DOM update in a cross-fade / slide using the View Transitions API when available. */
+/** Wrap a DOM update in an animated transition using the View Transitions API when available. */
 export function transition(fn) {
   if (document.startViewTransition && !reduceMotion) document.startViewTransition(fn);
   else fn();
@@ -79,6 +80,7 @@ addEventListener('resize', () => initSegs());
 // ---------- celebration ----------
 export function burst() {
   if (reduceMotion) return;
+  pulse();
   for (let i = 0; i < 44; i++) {
     const s = document.createElement('span');
     s.className = 'spark';

@@ -80,6 +80,12 @@ const SCHEMA = `
 const MIGRATIONS = [
   ['expenses', 'spent_on', 'ALTER TABLE expenses ADD COLUMN spent_on TEXT'],
   ['users', 'google_sub', 'ALTER TABLE users ADD COLUMN google_sub TEXT'],
+  // JSON: itemised bill lines, tax and tip, and the original currency for converted expenses
+  ['expenses', 'details', 'ALTER TABLE expenses ADD COLUMN details TEXT'],
+  ['members', 'upi', 'ALTER TABLE members ADD COLUMN upi TEXT'],
+  ['groups', 'budget_cents', 'ALTER TABLE groups ADD COLUMN budget_cents INTEGER'],
+  ['groups', 'start_on', 'ALTER TABLE groups ADD COLUMN start_on TEXT'],
+  ['groups', 'end_on', 'ALTER TABLE groups ADD COLUMN end_on TEXT'],
 ];
 
 const ready = (async () => {

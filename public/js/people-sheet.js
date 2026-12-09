@@ -33,13 +33,14 @@ export function openPeopleSheet() {
           ${members.map((m) => `
             <form class="row-item person" data-id="${m.id}">
               ${avatar(m)}
-              <input name="name" value="${esc(m.name)}" maxlength="24" required class="left" aria-label="Name of ${esc(m.name)}">
+              <span class="person-fields"><input name="name" value="${esc(m.name)}" maxlength="24" required class="left" aria-label="Name of ${esc(m.name)}">
+              <input name="upi" value="${esc(m.upi || '')}" placeholder="UPI ID (optional)" maxlength="300" autocapitalize="off" spellcheck="false" class="left upi-in" aria-label="UPI ID of ${esc(m.name)}"></span>
               <button type="button" class="icon-btn" data-remove="${m.id}" aria-label="Remove ${esc(m.name)}"
                 ${used.has(m.id) || members.length <= 2 ? `disabled title="${members.length <= 2 ? 'A group needs at least two people' : 'Part of some expenses'}"` : ''}>✕</button>
             </form>`).join('')}
         </div>
         ${members.length < MAX ? `<form class="add-row" id="add-person"><input name="name" placeholder="Add someone new" maxlength="24" required aria-label="New person's name"><button class="btn tinted">Add</button></form>` : ''}
-        <p class="muted small sheet-note">Tap a name to rename it. People who are part of an expense can't be removed until those expenses are deleted.</p>
+        <p class="muted small sheet-note">Tap a name to rename it. A UPI ID (like name@okbank) turns each payment to that person into a scan-to-pay QR code. People who are part of an expense can't be removed until those expenses are deleted.</p>
 
         <div class="section-label">Your account</div>
         <button type="button" class="btn block gray" id="forget">Remove from my groups</button>
@@ -67,7 +68,13 @@ export function openPeopleSheet() {
       if (!name) { f.name.value = m.name; return; }
       if (name !== m.name && !(await mutate(`/members/${id}`, 'PATCH', { name }, 'Renamed ✦'))) f.name.value = m.name;
     };
-    f.onsubmit = (e) => { e.preventDefault(); f.name.blur(); };
+    f.upi.onchange = async () => {
+      const upi = f.upi.value.trim().toLowerCase();
+      const m = state.g.members.find((x) => x.id === id);
+      if (upi === (m.upi || '')) return;
+      if (!(await mutate(`/members/${id}`, 'PATCH', { upi }, upi ? 'UPI ID saved' : 'UPI ID removed'))) f.upi.value = m.upi || '';
+    };
+    f.onsubmit = (e) => { e.preventDefault(); document.activeElement?.blur(); };
   });
 
   document.getElementById('people-list').onclick = async (e) => {

@@ -3,7 +3,9 @@ const crypto = require('crypto');
 const express = require('express');
 const { db } = require('./db');
 const { findGroup, loadState, memberIds, memberInUse, myGroups, linkUser, unlinkUser } = require('./store');
-const { cleanText, toCents, today, parseExpense } = require('./validate');
+const { cleanText, toCents, today, cleanDate, parseExpense } = require('./validate');
+const ai = require('./ai');
+const { isUpiId } = require('./shared/smart.mjs');
 const { notify, subscribe } = require('./live');
 const { rateLimit } = require('./rate-limit');
 const { bad, notFound, HttpError } = require('./errors');
@@ -12,6 +14,7 @@ const { h } = require('./async');
 
 const router = express.Router();
 const createLimit = rateLimit({ windowMs: 60 * 60 * 1000, max: 40 });
+const aiLimit = rateLimit({ windowMs: 10 * 60 * 1000, max: 30 }); // each call costs a Gemini request
 
 function newCode() {
   return Array.from(crypto.randomBytes(6), (b) => CODE_ALPHABET[b % CODE_ALPHABET.length]).join('');
@@ -34,8 +37,8 @@ const sameName = (members, name, exceptId) =>
 
 /** Statements that insert an expense row followed by its splits, atomically in one batch. */
 const expenseStmts = (groupId, e, kind = 'expense') => [
-  ['INSERT INTO expenses (group_id, description, amount_cents, paid_by, category, kind, spent_on) VALUES (?, ?, ?, ?, ?, ?, ?)',
-    [groupId, e.description, e.amount, e.paidBy, e.category, kind, e.date]],
+  ['INSERT INTO expenses (group_id, description, amount_cents, paid_by, category, kind, spent_on, details) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    [groupId, e.description, e.amount, e.paidBy, e.category, kind, e.date, e.details ? JSON.stringify(e.details) : null]],
   ...e.splits.map((s) => [
     'INSERT INTO splits (expense_id, member_id, share_cents) VALUES ((SELECT MAX(id) FROM expenses WHERE group_id = ?), ?, ?)',
     [groupId, s.member_id, s.share_cents],
@@ -80,11 +83,26 @@ router.delete('/me/groups/:code', h(async (req, res) => {
   res.json({ ok: true });
 }));
 
+// rename, and/or set the trip budget and dates (any subset of the fields)
 router.patch('/groups/:code', h(async (req, res) => {
   const { group } = await loadState(req.params.code);
-  const name = cleanText(req.body.name, 50);
-  if (!name) throw bad('Give your constellation a name');
-  await db.run('UPDATE groups SET name = ? WHERE id = ?', [name, group.id]);
+  const b = req.body;
+  const sets = [];
+  if ('name' in b) {
+    const name = cleanText(b.name, 50);
+    if (!name) throw bad('Give your constellation a name');
+    sets.push(['name', name]);
+  }
+  if ('budget' in b) {
+    const budget = b.budget === null || b.budget === '' || Number(b.budget) === 0 ? null : toCents(b.budget);
+    sets.push(['budget_cents', budget]);
+  }
+  for (const k of ['start_on', 'end_on']) if (k in b) sets.push([k, b[k] ? cleanDate(b[k]) : null]);
+  const start = 'start_on' in b ? b.start_on : group.start_on;
+  const end = 'end_on' in b ? b.end_on : group.end_on;
+  if (start && end && end < start) throw bad('The trip has to end after it starts');
+  if (!sets.length) throw bad('Nothing to change');
+  await db.run(`UPDATE groups SET ${sets.map(([k]) => `${k} = ?`).join(', ')} WHERE id = ?`, [...sets.map(([, v]) => v), group.id]);
   await done(res, group.code);
 }));
 
@@ -108,13 +126,21 @@ router.post('/groups/:code/members', h(async (req, res) => {
   await done(res, group.code, 201);
 }));
 
+// rename a person and/or set their UPI ID (used for the settle-up QR codes)
 router.patch('/groups/:code/members/:id', h(async (req, res) => {
   const { group, members } = await loadState(req.params.code);
   const m = findMember(members, req.params.id);
-  const name = cleanText(req.body.name, 24);
-  if (!name) throw bad('Name required');
-  if (sameName(members, name, m.id)) throw bad('Someone with that name is already here');
-  await db.run('UPDATE members SET name = ? WHERE id = ? AND group_id = ?', [name, m.id, group.id]);
+  let name = m.name, upi = m.upi;
+  if ('name' in req.body) {
+    name = cleanText(req.body.name, 24);
+    if (!name) throw bad('Name required');
+    if (sameName(members, name, m.id)) throw bad('Someone with that name is already here');
+  }
+  if ('upi' in req.body) {
+    upi = cleanText(req.body.upi, 300).toLowerCase() || null;
+    if (upi && !isUpiId(upi)) throw bad('That doesn’t look like a UPI ID (like name@okbank)');
+  }
+  await db.run('UPDATE members SET name = ?, upi = ? WHERE id = ? AND group_id = ?', [name, upi, m.id, group.id]);
   await done(res, group.code);
 }));
 
@@ -131,7 +157,7 @@ router.delete('/groups/:code/members/:id', h(async (req, res) => {
 
 router.post('/groups/:code/expenses', h(async (req, res) => {
   const { group } = await loadState(req.params.code);
-  const e = await parseExpense(req.body, group.id);
+  const e = await parseExpense(req.body, group);
   await db.batch(expenseStmts(group.id, e));
   await done(res, group.code, 201);
 }));
@@ -139,12 +165,12 @@ router.post('/groups/:code/expenses', h(async (req, res) => {
 router.put('/groups/:code/expenses/:id', h(async (req, res) => {
   const { group } = await loadState(req.params.code);
   const id = Number(req.params.id);
-  const e = await parseExpense(req.body, group.id);
+  const e = await parseExpense(req.body, group);
   const exists = await db.get("SELECT 1 AS ok FROM expenses WHERE id = ? AND group_id = ? AND kind = 'expense'", [id, group.id]);
   if (!exists) throw notFound('Expense not found');
   await db.batch([
-    ['UPDATE expenses SET description = ?, amount_cents = ?, paid_by = ?, category = ?, spent_on = ? WHERE id = ? AND group_id = ?',
-      [e.description, e.amount, e.paidBy, e.category, e.date, id, group.id]],
+    ['UPDATE expenses SET description = ?, amount_cents = ?, paid_by = ?, category = ?, spent_on = ?, details = ? WHERE id = ? AND group_id = ?',
+      [e.description, e.amount, e.paidBy, e.category, e.date, e.details ? JSON.stringify(e.details) : null, id, group.id]],
     ['DELETE FROM splits WHERE expense_id = ?', [id]],
     ...e.splits.map((s) => ['INSERT INTO splits (expense_id, member_id, share_cents) VALUES (?, ?, ?)', [id, s.member_id, s.share_cents]]),
   ]);
@@ -172,6 +198,38 @@ router.delete('/groups/:code/expenses/:id', h(async (req, res) => {
   if (!exists) throw notFound('Expense not found');
   await db.batch([['DELETE FROM splits WHERE expense_id = ?', [id]], ['DELETE FROM expenses WHERE id = ?', [id]]]);
   await done(res, group.code);
+}));
+
+// --- AI assists (drafts only: nothing is saved until the person confirms) --------
+
+// "Dinner 2.4k paid by Isha, split with Rohan and Kabir" -> an expense draft
+router.post('/groups/:code/parse', aiLimit, h(async (req, res) => {
+  const { members } = await loadState(req.params.code);
+  const text = cleanText(req.body.text, 300);
+  if (!text) throw bad('Type what the expense was');
+  const day = /^\d{4}-\d{2}-\d{2}$/.test(req.body.today || '') ? req.body.today : today();
+  res.json(await ai.parseSentence(text, members, day));
+}));
+
+// a photo of a bill (data URL) or its text -> line items, tax and tip
+router.post('/receipts/parse', aiLimit, h(async (req, res) => {
+  if (!ai.enabled()) throw new HttpError(503, 'Receipt reading isn’t set up on this server. Add the items by hand instead.');
+  const { image, text } = req.body;
+  let input;
+  if (typeof image === 'string') {
+    const m = image.match(/^data:(image\/(?:jpeg|png|webp|heic|heif));base64,([A-Za-z0-9+/=]+)$/);
+    if (!m) throw bad('Send a JPEG, PNG or WebP photo');
+    if (m[2].length > 5.5e6) throw bad('That photo is too large. Try a smaller one.');
+    input = { mime: m[1], image: m[2] };
+  } else if (typeof text === 'string' && text.trim()) {
+    input = { text: text.slice(0, 6000) };
+  } else throw bad('Send a photo or the bill’s text');
+  try {
+    res.json(await ai.readReceipt(input));
+  } catch (err) {
+    if (err instanceof HttpError) throw err;
+    throw new HttpError(502, /items/.test(err.message) ? err.message : 'Couldn’t read that bill. Try a clearer photo, or add the items by hand.');
+  }
 }));
 
 module.exports = router;

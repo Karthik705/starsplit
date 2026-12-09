@@ -6,6 +6,7 @@ import { deleteEntry, settle } from './actions.js';
 import { constellation, bindDrag, layoutKey, caption, greedyNote, glideTo, setFrame } from './constellation.js';
 import { timeMachineHTML, bindTimeMachine } from './timeline.js';
 import { openExpenseSheet } from './expense-sheet.js';
+import { quickAddHTML, bindQuickAdd, nextPayerHTML, bindNextPayer, openUpiSheet, upiReady } from './smart-ui.js';
 
 export function skyHTML() {
   const { g } = state;
@@ -30,6 +31,8 @@ export function skyHTML() {
           ${g.debts.simplified.length ? `<button class="btn tinted sm" id="copy-plan" style="margin-top:12px">Copy settle-up message</button>` : ''}
         </section>
 
+        ${g.debts.simplified.length || g.expenses.length ? `<div${enter(1)}>${nextPayerHTML()}</div>` : ''}
+
         <section class="card"${enter(1)}>
           <div class="card-head"><h2>Balances</h2><button class="linkish small" id="manage">Manage people</button></div>
           ${balancesHTML()}
@@ -44,6 +47,7 @@ export function skyHTML() {
             <button class="btn sm" id="new-exp">＋ Add</button>
           </div>
         </div>
+        ${quickAddHTML()}
         ${g.expenses.length > 5 ? `<div class="search"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" id="search" placeholder="Search expenses" value="${esc(state.query)}" aria-label="Search expenses"></div>` : ''}
         <div id="ledger">${ledgerHTML()}</div>
       </section>
@@ -103,18 +107,23 @@ function expenseRow(e, i) {
   const n = e.splits.length;
   const shares = e.splits.map((s) => s.share_cents);
   const even = Math.max(...shares) - Math.min(...shares) <= 1;
-  const how = n === state.g.members.length && even ? 'split with everyone' : even ? `split ${n} ways` : 'custom split';
+  const d = e.details || {};
+  const how = d.items ? `${d.items.length} items, by who had what` : n === state.g.members.length && even ? 'split with everyone' : even ? `split ${n} ways` : 'custom split';
+  const tags = (d.items ? '<span class="tag">🧾 itemised</span>' : '') + (d.fx ? `<span class="tag fx" title="1 ${esc(d.fx.currency)} = ${Number(d.fx.rate).toFixed(4)} ${esc(state.g.group.currency)}">${esc(new Intl.NumberFormat(undefined, { style: 'currency', currency: d.fx.currency }).format(d.fx.amount_cents / 100))}</span>` : '');
   return `<div class="exp editable" data-id="${e.id}" data-edit="${e.id}" tabindex="0" role="button" aria-label="Edit ${esc(e.description)}"${anim}>
     <span class="tile-ico" style="--tint:${catColor(e.category)}">${CATEGORIES[e.category] || '✨'}</span>
-    <div class="exp-text"><div class="title">${esc(e.description)}</div>
+    <div class="exp-text"><div class="title">${esc(e.description)}${tags}</div>
     <div class="muted small">${avatar(payer, 'xs')} ${esc(payer.name)} paid · ${how}</div></div>
     <div class="amt">${money(e.amount_cents)}</div><button class="icon-btn" data-del="${e.id}" aria-label="Delete ${esc(e.description)}">✕</button></div>`;
 }
+
+const qrSvg = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM18 18h3v3h-3zM14 20h2M20 14v2"/></svg>';
 
 function payRow(d) {
   const a = memberOf(d.from), b = memberOf(d.to);
   return `<div class="pay"><span class="who">${avatar(a, 'sm')}${esc(a.name)}<span class="arrow">→</span>${avatar(b, 'sm')}${esc(b.name)}</span>
     <span class="right"><b>${money(d.amount_cents)}</b>
+    ${upiReady() ? `<button class="btn ghost sm qr-btn" data-upi="${d.from},${d.to},${d.amount_cents}" title="Pay with UPI" aria-label="UPI QR for this payment">${qrSvg}</button>` : ''}
     <button class="btn tinted sm" data-settle="${d.from},${d.to},${d.amount_cents}">Mark paid</button></span></div>`;
 }
 
@@ -186,7 +195,11 @@ export function bindSky() {
   document.getElementById('copy-plan')?.addEventListener('click', copyPlan);
   document.getElementById('manage').onclick = () => document.getElementById('people').click();
   document.getElementById('reset-layout').onclick = () => { store(layoutKey(), {}); document.getElementById('sky').innerHTML = constellation('toggle'); };
+  bindQuickAdd();
+  bindNextPayer();
   document.getElementById('pay-list').onclick = (e) => {
+    const q = e.target.closest('[data-upi]');
+    if (q) return openUpiSheet(...q.dataset.upi.split(',').map(Number));
     const b = e.target.closest('[data-settle]');
     if (!b) return;
     const [from, to, cents] = b.dataset.settle.split(',').map(Number);

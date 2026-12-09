@@ -2,8 +2,8 @@
 import { state } from './state.js';
 
 export const CATEGORIES = { food: '🍜', stay: '🏠', travel: '🚕', fun: '🎟️', groceries: '🛒', other: '✨' };
-export const CURRENCIES = ['USD', 'EUR', 'GBP', 'INR', 'JPY', 'CAD', 'AUD'];
-export const SPLIT_LABELS = { equal: 'Equal', exact: 'Exact', percent: '%', shares: 'Shares' };
+export const CURRENCIES = ['USD', 'EUR', 'GBP', 'INR', 'JPY', 'CAD', 'AUD', 'SGD', 'THB', 'CHF'];
+export const SPLIT_LABELS = { equal: 'Equal', exact: 'Exact', percent: '%', shares: 'Shares', items: 'Items' };
 export const catColor = (c) => `var(--c-${c})`;
 export const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 

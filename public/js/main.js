@@ -11,10 +11,15 @@ import { renderLanding } from './landing.js';
 import { renderAuth, renderForgot, renderReset } from './auth-page.js';
 import { renderHome } from './home.js';
 import { openGroup } from './group.js';
+import { warp } from './cosmos.js';
+import './motion.js';
 
+let firstRoute = true;
 async function route() {
   disconnectLive();
   scrollTo(0, 0);
+  if (!firstRoute) warp(); // every page change is a short jump through hyperspace
+  firstRoute = false;
   const hash = location.hash;
   const auth = hash.match(/^#\/(login|signup)(?:\?(.*))?$/);
   const reset = hash.match(/^#\/reset\/([\w-]+)$/);
@@ -44,5 +49,5 @@ async function route() {
 }
 
 addEventListener('hashchange', route);
-try { ({ user: state.user, google: state.google } = await api('/auth/me')); } catch { /* offline: show the landing page */ }
+try { ({ user: state.user, google: state.google, ai: state.ai } = await api('/auth/me')); } catch { /* offline: show the landing page */ }
 route();
